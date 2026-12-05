@@ -33,6 +33,22 @@ jobs:
           Write-Host "ISCC: $iscc"
           Split-Path $iscc | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      - name: Install LLVM-MinGW
+        shell: pwsh
+        run: |
+          $tag = "20261202"
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$tag/llvm-mingw-$tag-ucrt-x86_64.zip"
+          $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          $dest = "C:\llvm-mingw"
+          Expand-Archive -Path $zip -DestinationPath "C:\" -Force
+          $dir = Get-ChildItem "C:\" -Directory -Filter "llvm-mingw-*" | Select-Object -First 1
+          if (-not $dir) { throw "extraction failed" }
+          $bin = Join-Path $dir.FullName "bin"
+          if (-not (Test-Path (Join-Path $bin "x86_64-w64-mingw32-clang++.exe"))) { throw "clang++ not found in $bin" }
+          Write-Host "LLVM-MinGW bin: $bin"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Verify toolchain
         shell: pwsh
         run: |
