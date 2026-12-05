@@ -12,16 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install LLVM-MinGW
-        shell: pwsh
-        run: |
-          winget install --id MartinStorsjo.LLVM-MinGW --silent --accept-package-agreements --accept-source-agreements
-          $pkg = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\MartinStorsjo.LLVM-MinGW*" -Directory | Select-Object -First 1
-          $bin = Get-ChildItem $pkg.FullName -Filter "llvm-mingw-*" -Directory | Select-Object -Last 1
-          $mingwBin = Join-Path $bin.FullName "bin"
-          Write-Host "LLVM-MinGW bin: $mingwBin"
-          $mingwBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -33,15 +23,30 @@ jobs:
       - name: Install Inno Setup
         shell: pwsh
         run: |
-          winget install --id JRSoftware.InnoSetup --silent --accept-package-agreements --accept-source-agreements
+          $url = "https://jrsoftware.org/download.php/is.exe"
+          $out = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
+          Start-Process -FilePath $out -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait
           $iscc = @(
-            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
             "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-            "C:\Program Files\Inno Setup 6\ISCC.exe"
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { throw "ISCC.exe not found after install" }
           Write-Host "ISCC: $iscc"
           Split-Path $iscc | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Verify toolchain
+        shell: pwsh
+        run: |
+          Write-Host "=== cl.exe ==="
+          Get-Command cl.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          Write-Host "=== clang++.exe ==="
+          Get-Command clang++.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          Write-Host "=== cargo ==="
+          cargo --version
+          Write-Host "=== dotnet ==="
+          dotnet --version
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -64,15 +69,17 @@ jobs:
           Write-Host "version=$v"
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
-      - name: Rename artifacts
+      - name: Collect artifacts
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "build/OpenUU-Windows-x64.zip" "dist/OpenUU-v$v-Windows-x64.zip"
+          if (Test-Path "build/OpenUU-Windows-x64.zip") {
+            Copy-Item "build/OpenUU-Windows-x64.zip" "dist/OpenUU-v$v-Windows-x64.zip"
+          } else { throw "portable zip missing" }
           if (Test-Path "build/OpenUU-Windows-x64-Setup.exe") {
             Copy-Item "build/OpenUU-Windows-x64-Setup.exe" "dist/OpenUU-v$v-Windows-x64-Setup.exe"
-          }
+          } else { Write-Warning "Setup.exe not built" }
           Get-ChildItem dist | ForEach-Object { Write-Host "$($_.Name) - $([math]::Round($_.Length/1MB,2)) MB" }
 
       - name: Upload artifacts
