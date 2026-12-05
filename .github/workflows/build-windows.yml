@@ -23,10 +23,7 @@ jobs:
       - name: Install Inno Setup
         shell: pwsh
         run: |
-          $url = "https://jrsoftware.org/download.php/is.exe"
-          $out = "$env:RUNNER_TEMP\innosetup.exe"
-          Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
-          Start-Process -FilePath $out -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait
+          choco install innosetup --yes --no-progress
           $iscc = @(
             "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
             "C:\Program Files\Inno Setup 6\ISCC.exe",
